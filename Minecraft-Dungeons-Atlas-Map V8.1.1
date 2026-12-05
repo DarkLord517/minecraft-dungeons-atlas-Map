@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Minecraft Dungeons - Worldbuilder Atlas V8</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #121518;
+      color: #f4ebd9;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+      user-select: none;
+    }
+    #map-wrapper {
+      flex: 1;
+      position: relative;
+      background: #172e3b;
+      overflow: hidden;
+      cursor: grab;
+    }
+    #map-wrapper:active { cursor: grabbing; }
+    #map-wrapper.pin-mode { cursor: crosshair !important; }
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .region {
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+    .region:hover { filter: brightness(1.16); }
+    .custom-pin {
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .custom-pin:hover { filter: brightness(1.2); }
+    .road {
+      fill: none;
+      stroke: #4a3219;
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .sea-route {
+      fill: none;
+      stroke: #8ecae6;
+      stroke-width: 3;
+      stroke-dasharray: 10, 10;
+      opacity: 0.65;
+    }
+    .secret-road {
+      fill: none;
+      stroke: #d62828;
+      stroke-width: 3.5;
+      stroke-dasharray: 7, 7;
+      stroke-linecap: round;
+    }
+    .label {
+      font-size: 13px;
+      font-weight: 800;
+      fill: #1a140e;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    .sub-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      fill: #2b2118;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    .pin-label {
+      font-size: 12px;
+      font-weight: 800;
+      fill: #ffffff;
+      paint-order: stroke;
+      stroke: #121518;
+      stroke-width: 3.5px;
+      pointer-events: none;
+      text-anchor: middle;
+    }
+    #top-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #top-bar > * { pointer-events: auto; }
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      background: rgba(24, 20, 16, 0.92);
+      padding: 6px;
+      border-radius: 8px;
+      border: 2px solid #4a3b2c;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    button, select, input {
+      background: #2b231d;
+      color: #f4ebd9;
+      border: 1.5px solid #5c4938;
+      padding: 7px 12px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    input { cursor: text; font-weight: normal; }
+    button:hover, select:hover { background: #3d3229; }
+    button.active { background: #e09f3e; color: #1a1815; border-color: #e09f3e; }
+    button.dim-btn.active { background: #3a86ff; color: #ffffff; border-color: #3a86ff; }
+    button.pin-btn.active { background: #06d6a0; color: #121518; border-color: #06d6a0; }
+    button.danger { background: #6b1d1d; border-color: #9e2a2b; }
+    button.danger:hover { background: #8c2626; }
+
+    #sidebar {
+      width: 410px;
+      background: #1f1a15;
+      border-left: 3px solid #4a3b2c;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+    .panel {
+      background: #29221c;
+      border: 1.5px solid #45372a;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .panel h2 {
+      margin: 0 0 8px 0;
+      font-size: 15px;
+      color: #e09f3e;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      background: #e09f3e;
+      color: #1a1815;
+    }
+    .pin-form-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .pin-form-row input, .pin-form-row select { flex: 1; }
+    .pin-list {
+      max-height: 120px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .pin-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1f1a15;
+      padding: 6px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      border-left: 4px solid #06d6a0;
+    }
+    .route-list {
+      max-height: 250px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .route-step {
+      background: #1f1a15;
+      border: 1px solid #3d3126;
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 12px;
+    }
+    .route-step-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+      color: #f4ebd9;
+      margin-bottom: 4px;
+    }
+    .leg-info {
+      background: #172730;
+      border-left: 3px solid #3a86ff;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .leg-info.portal {
+      background: #2b1938;
+      border-left-color: #b5179e;
+    }
+    .totals-box {
+      background: #162933;
+      border: 1.5px solid #3d708a;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      margin-top: 8px;
+    }
+    .mini-btn {
+      padding: 3px 7px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="map-wrapper">
+  <div id="top-bar">
+    <div class="btn-group">
+      <button class="dim-btn active" data-dim="overworld">Overworld (2,200×1,400 km)</button>
+      <button class="dim-btn" data-dim="nether">The Nether (1:8)</button>
+      <button class="dim-btn" data-dim="end">The End (1:4)</button>
+    </div>
+
+    <div class="btn-group">
+      <button id="btn-route" class="active">Route Mode: ON</button>
+      <button id="btn-place-pin" class="pin-btn">Drop Marker: OFF</button>
+      <button id="btn-grid" class="active">50km Grid</button>
+      <button id="btn-secrets" class="active">Secrets</button>
+      <button id="btn-reset">Reset View</button>
+    </div>
+  </div>
+
+  <svg id="atlas" viewBox="0 0 1760 1120">
+    <g id="camera">
+      <rect id="bg-rect" x="-600" y="-600" width="3000" height="2400" fill="#1d4357" />
+      <g id="grid-layer" opacity="0.2"></g>
+      <g id="terrain-layer"></g>
+      <g id="roads-layer"></g>
+      <g id="secrets-layer"></g>
+      <g id="regions-layer"></g>
+      <g id="route-lines-layer"></g>
+      <g id="pins-layer"></g>
+    </g>
+  </svg>
+</div>
+
+<div id="sidebar">
+  <!-- Selected Location Inspector -->
+  <div class="panel">
+    <h2>
+      <span id="loc-title">Overworld Atlas V8</span>
+      <span class="badge" id="dim-badge">OVERWORLD</span>
+    </h2>
+    <p id="loc-desc" style="margin: 4px 0 8px 0; font-size: 12.5px; color: #d6c8b4;">
+      Click any location or custom marker to add it to your route. Toggle <strong>Drop Marker</strong> to place your Current Location, Nether Portals, End Portals, or Side Locations anywhere on the map!
+    </p>
+    <div style="font-size: 12px; color: #b8a894;">
+      <strong>Scale:</strong> <span id="loc-size">—</span> &nbsp;|&nbsp; <strong>Type:</strong> <span id="loc-type">—</span>
+    </div>
+  </div>
+
+  <!-- Custom Markers Manager -->
+  <div class="panel">
+    <h2>
+      <span>Custom Map Markers</span>
+      <button id="btn-toggle-pin-sidebar" class="pin-btn mini-btn">+ Place on Map</button>
+    </h2>
+    <div class="pin-form-row">
+      <select id="pin-category">
+        <option value="current">📍 Current Location</option>
+        <option value="nether_portal">🟣 Built Nether Portal</option>
+        <option value="end_portal">🟢 End Portal Location</option>
+        <option value="side">⭐ Side Location / Waypoint</option>
+      </select>
+    </div>
+    <div class="pin-form-row">
+      <input type="text" id="pin-name-input" placeholder="Marker name (e.g. Base Portal, Stronghold)..." />
+    </div>
+    <div style="font-size: 11px; color: #9c8e7b;">
+      Select a type &amp; name above, turn on <strong>Drop Marker</strong>, then click anywhere on the map. Markers can be clicked to chain into your route!
+    </div>
+    <div class="pin-list" id="pin-list"></div>
+  </div>
+
+  <!-- Multi-Stop Route & Portal Planner -->
+  <div class="panel" style="flex: 1; display: flex; flex-direction: column;">
+    <h2>
+      <span>Multi-Stop Route Planner</span>
+      <div style="display:flex; gap:4px;">
+        <button id="btn-undo-stop" class="mini-btn">Undo</button>
+        <button id="btn-clear-route" class="danger mini-btn">Clear</button>
+      </div>
+    </h2>
+    <div style="font-size: 11.5px; color: #b8a894; margin-bottom: 4px;">
+      Default Speed for New Legs:
+      <select id="default-speed" style="width: 100%; margin-top: 4px;"></select>
+    </div>
+
+    <div class="route-list" id="route-list">
+      <div style="font-size: 12px; color: #8c7d6b; text-align: center; padding: 16px;">
+        Click any province or custom marker on the map to start your journey. You can revisit locations and switch dimensions!
+      </div>
+    </div>
+
+    <div class="totals-box" id="route-totals">
+      <strong>Total Stops:</strong> 0<br/>
+      <strong>Total Distance Traveled:</strong> 0 km (0 mi)<br/>
+      <strong>Overworld Equivalent Covered:</strong> 0 km<br/>
+      <strong>Total Travel Time:</strong> 0 hrs 0 mins
+    </div>
+  </div>
+</div>
+
+<script>
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  // 1. All 20 Custom Travel Speeds (MPH)
+  const travelModes = [
+    { id: "walk", name: "Player Walking (9.7 MPH)", mph: 9.7 },
+    { id: "sprint", name: "Player Sprinting (12.6 MPH)", mph: 12.6 },
+    { id: "avg_horse", name: "Average Horse (21.7 MPH)", mph: 21.7 },
+    { id: "max_horse", name: "Max Horse (32.6 MPH)", mph: 32.6 },
+    { id: "riptide3", name: "Riptide III (63 MPH)", mph: 63.0 },
+    { id: "riptide_cruise", name: "Riptide III + Elytra Cruise (280 MPH)", mph: 280.0 },
+    { id: "riptide_stacked", name: "Riptide III + Elytra Stacked (1,100 MPH)", mph: 1100.0 },
+    { id: "elytra_fw", name: "Elytra Firework (75 MPH)", mph: 75.0 },
+    { id: "elytra_dive", name: "Elytra Dive (175 MPH)", mph: 175.0 },
+    { id: "strider", name: "Strider on Lava (9.5 MPH)", mph: 9.5 },
+    { id: "camel", name: "Camel Sprinting (18.1 MPH)", mph: 18.1 },
+    { id: "soulsand", name: "Soul Sand (No Soul Speed) (5 MPH)", mph: 5.0 },
+    { id: "soulspeed3", name: "Soul Speed III on Soul Sand (20.3 MPH)", mph: 20.3 },
+    { id: "ender_ship", name: "Ender Ship (270 MPH)", mph: 270.0 },
+    { id: "wood_ship", name: "Overworld Wooden Ship (18 MPH)", mph: 18.0 },
+    { id: "cruise_ship", name: "Overworld Cruise Ship (29 MPH)", mph: 29.0 },
+    { id: "mil_ship", name: "Military Ship (56 MPH)", mph: 56.0 },
+    { id: "nether_ship", name: "Nether Ship (78 MPH)", mph: 78.0 },
+    { id: "nether_overdrive", name: "Nether Ship Overdrive (157 MPH)", mph: 157.0 },
+    { id: "boat", name: "Boat on Water (18 MPH)", mph: 18.0 }
+  ];
+
+  const defaultSpeedSelect = document.getElementById("default-speed");
+  travelModes.forEach(m => {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.name;
+    if (m.id === "max_horse") opt.selected = true;
+    defaultSpeedSelect.appendChild(opt);
+  });
+
+  // 2. Dimension Scales & Data (0.8 px = 1 km -> 1760x1120 = 2,200km x 1,400km Overworld)
+  // Nether ratio 1:8 (1 km in Nether = 8 km in Overworld)
+  // End ratio 1:4 (1 km in End = 4 km in Overworld)
+  const dimensionConfig = {
+    overworld: {
+      name: "Overworld",
+      bg: "#1d4357",
+      pxPerKm: 0.8,
+      owMultiplier: 1,
+      sizeLabel: "2,200 km × 1,400 km"
+    },
+    nether: {
+      name: "The Nether",
+      bg: "#2b0d0d",
+      pxPerKm: 1.6, // 1760x1120 = 1,100km x 700km
+      owMultiplier: 8,
+      sizeLabel: "1,100 km × 700 km (1:8 Scale)"
+    },
+    end: {
+      name: "The End",
+      bg: "#120c1c",
+      pxPerKm: 1.955, // 1760x1120 = 900km x 700km
+      owMultiplier: 4,
+      sizeLabel: "900 km × 700 km (1:4 Scale)"
+    }
+  };
+
+  const locations = [
+    // UNIFIED OVERWORLD (Mainland + 4 Island Realms)
+    { id: "squid_coast", dim: "overworld", name: "Squid Coast & Camp", x: 460, y: 630, w: 95, h: 52, color: "#769465", size: "75 km × 50 km", type: "Harbor Metropolis & Camp", desc: "Massive coastal port city, shipyards, sea walls, and the hillside guild encampment." },
+    { id: "creeper_woods", dim: "overworld", name: "Creeper Woods", x: 580, y: 530, w: 125, h: 80, color: "#4a7c44", size: "275 km × 225 km", type: "Ancient Old-Growth Forest", desc: "Sprawling wilderness of towering timber, logging trails, and overgrown ruins." },
+    { id: "creepy_crypt", dim: "overworld", name: "Creepy Crypt", x: 500, y: 450, w: 85, h: 42, color: "#6c757d", size: "50 km × 40 km", type: "Subterranean Necropolis", desc: "Vast underground labyrinth of undead catacombs beneath the northern forest cliffs." },
+    { id: "moo_island", dim: "overworld", name: "??? (Mushroom Is.)", x: 480, y: 360, w: 95, h: 46, color: "#9d7596", size: "70 km × 60 km", type: "Fungal Highlands", desc: "Isolated northwestern plateau covered in giant mycelium forests, unlocked via 9 Runes." },
+    { id: "soggy_cave", dim: "overworld", name: "Soggy Cave", x: 630, y: 650, w: 85, h: 38, color: "#52797d", size: "45 km × 35 km", type: "Flooded Cavern System", desc: "Sunken limestone caverns and puzzle vaults hidden beneath the northern bayou." },
+    { id: "soggy_swamp", dim: "overworld", name: "Soggy Swamp", x: 630, y: 730, w: 118, h: 62, color: "#3d5a45", size: "200 km × 150 km", type: "Witch Coven Metropolis", desc: "Mist-choked wetland built around wooden boardwalks, stilt-houses, and cauldron breweries." },
+    { id: "redstone_mines", dim: "overworld", name: "Redstone Mines", x: 770, y: 470, w: 115, h: 72, color: "#9e5a4b", size: "175 km × 125 km", type: "Mountain Quarry & Railworks", desc: "Hollowed-out alpine peaks filled with deep minecart networks and worker barracks." },
+    { id: "fiery_forge", dim: "overworld", name: "Fiery Forge", x: 950, y: 370, w: 100, h: 56, color: "#d64933", size: "60 km × 50 km", type: "Volcanic War-Foundry", desc: "Colossal magma-powered industrial city built inside a volcanic caldera." },
+    { id: "cacti_canyon", dim: "overworld", name: "Cacti Canyon", x: 770, y: 620, w: 115, h: 68, color: "#d48c46", size: "225 km × 175 km", type: "Red-Rock Badlands", desc: "Scorching sandstone mesas, deep canyon highways, and arid oasis outposts." },
+    { id: "pumpkin_pastures", dim: "overworld", name: "Pumpkin Pastures", x: 770, y: 720, w: 125, h: 68, color: "#e09f3e", size: "300 km × 200 km", type: "Agricultural Heartland", desc: "Miles of golden farmland, grain mills, walled farming towns, and burnt outposts." },
+    { id: "arch_haven", dim: "overworld", name: "Arch Haven", x: 910, y: 720, w: 85, h: 42, color: "#b5835a", size: "40 km × 30 km", type: "Hidden Pirate Port", desc: "Fortified smuggler cove tucked inside towering southeastern sea cliffs." },
+    { id: "desert_temple", dim: "overworld", name: "Desert Temple", x: 950, y: 550, w: 110, h: 62, color: "#e6ccb2", size: "90 km × 75 km", type: "Sunken Necropolis", desc: "Ancient pyramid complex half-buried in dunes along the eastern desert border." },
+    { id: "lower_temple", dim: "overworld", name: "Lower Temple", x: 990, y: 630, w: 85, h: 42, color: "#b08968", size: "60 km × 50 km", type: "Buried Catacombs", desc: "Vast subterranean burial chambers stretching deep beneath the Desert Temple." },
+    { id: "highblock_halls", dim: "overworld", name: "Highblock Halls", x: 1210, y: 500, w: 115, h: 68, color: "#8d99ae", size: "80 km × 70 km", type: "Imperial Capital Fortress", desc: "Colossal terraced castle city of the Illager Empire with grand courtyards and keeps." },
+    { id: "underhalls", dim: "overworld", name: "The Underhalls", x: 1280, y: 580, w: 85, h: 42, color: "#5c677d", size: "50 km × 40 km", type: "Royal Dungeon Vaults", desc: "Sprawling prison dungeons and treasure vaults carved beneath the eastern peninsula." },
+    { id: "obsidian_pinnacle", dim: "overworld", name: "Obsidian Pinnacle", x: 1290, y: 410, w: 95, h: 56, color: "#68587a", size: "40 km × 30 km", type: "High Mountain Citadel", desc: "The Arch-Illager's sheer, sky-piercing obsidian fortress at the northeastern peak." },
+
+    // OVERWORLD OFFSHORE ISLANDS
+    { id: "windswept_peaks", dim: "overworld", name: "Windswept Peaks", x: 830, y: 120, w: 95, h: 48, color: "#90a4ae", size: "150 km × 110 km", type: "Alpine Cliffs & Shrines", desc: "Storm-lashed mountain passes lined with ancient wind-swept stone monasteries." },
+    { id: "gale_sanctum", dim: "overworld", name: "Gale Sanctum", x: 950, y: 115, w: 90, h: 48, color: "#cfd8dc", size: "70 km × 60 km", type: "Summit Wind Citadel", desc: "Colossal fortress carved directly into the highest storm-wracked peak." },
+    { id: "colossal_rampart", dim: "overworld", name: "Colossal Rampart", x: 890, y: 170, w: 95, h: 36, color: "#78909c", size: "90 km × 30 km", type: "Great Chasm Sky-Bridge", desc: "Massive fortified stone wall spanning the southern red-rock chasm of Howling Peaks." },
+    { id: "frosted_fjord", dim: "overworld", name: "Frosted Fjord", x: 1410, y: 180, w: 105, h: 52, color: "#a8dadc", size: "225 km × 150 km", type: "Frozen Tundra & Ice Ports", desc: "Glacial valleys, ice-locked fishing villages, and snow-buried pine forests." },
+    { id: "lone_fortress", dim: "overworld", name: "Lone Fortress", x: 1560, y: 185, w: 95, h: 52, color: "#f1faee", size: "75 km × 60 km", type: "Glacial Citadel", desc: "Towering frozen castle dominating the northeastern arctic coastline." },
+    { id: "lost_settlement", dim: "overworld", name: "Lost Settlement", x: 1480, y: 240, w: 90, h: 36, color: "#8ecae6", size: "60 km × 45 km", type: "Abandoned Snow Town", desc: "Snowed-in timber settlement tucked inside a secluded southern fjord." },
+    { id: "dingy_jungle", dim: "overworld", name: "Dingy Jungle", x: 1370, y: 830, w: 115, h: 62, color: "#588157", size: "250 km × 190 km", type: "Dense Tropical Rainforest", desc: "Overgrown canopy trails, ancient vine bridges, and temple ruins." },
+    { id: "overgrown_temple", dim: "overworld", name: "Overgrown Temple", x: 1550, y: 860, w: 105, h: 56, color: "#3a5a40", size: "80 km × 70 km", type: "Sunken Ziggurat City", desc: "Massive vine-choked stone pyramid complex deep in the jungle heartland." },
+    { id: "panda_plateau", dim: "overworld", name: "Panda Plateau", x: 1450, y: 925, w: 95, h: 38, color: "#a3b18a", size: "100 km × 75 km", type: "Highland Bamboo Forest", desc: "Misty terraced cliffs and dense bamboo groves overlooking the southern sea." },
+    { id: "coral_rise", dim: "overworld", name: "Coral Rise", x: 190, y: 850, w: 95, h: 48, color: "#48cae4", size: "175 km × 125 km", type: "Sunlit Reef Kingdom", desc: "Vibrant shallow-water coral cities and sunken shipwrecks." },
+    { id: "abyssal_monument", dim: "overworld", name: "Abyssal Monument", x: 330, y: 870, w: 100, h: 48, color: "#0096c7", size: "80 km × 70 km", type: "Sunken Prismarine Citadel", desc: "Colossal ocean temple resting on the edge of the abyssal trench." },
+    { id: "radiant_ravine", dim: "overworld", name: "Radiant Ravine", x: 260, y: 925, w: 95, h: 36, color: "#00b4d8", size: "110 km × 50 km", type: "Bioluminescent Trench", desc: "Glowing deep-sea canyon lit by giant sea lanterns and thermal vents." },
+
+    // THE NETHER (1:8 Scale)
+    { id: "nether_wastes", dim: "nether", name: "Nether Wastes", x: 1220, y: 310, w: 150, h: 90, color: "#b5382a", size: "275 km × 200 km", type: "Piglin Bastion & Crags", desc: "Sprawling red netherrack crags, glowstone cliffs, and Piglin trading bastions." },
+    { id: "warped_forest", dim: "nether", name: "Warped Forest", x: 480, y: 340, w: 145, h: 85, color: "#2a9d8f", size: "225 km × 175 km", type: "Alien Teal Fungal Jungle", desc: "Northwestern peninsula covered in towering teal warped fungi and Enderman clearings." },
+    { id: "crimson_forest", dim: "nether", name: "Crimson Forest", x: 480, y: 680, w: 140, h: 80, color: "#9e2a2b", size: "200 km × 150 km", type: "Scarlet Canopy & Hoglins", desc: "Dense southwestern jungle of giant scarlet mushrooms and weeping vines." },
+    { id: "basalt_deltas", dim: "nether", name: "Basalt Deltas", x: 1220, y: 630, w: 140, h: 80, color: "#6c757d", size: "210 km × 160 km", type: "Jagged Ash Spires", desc: "Treacherous volcanic ash field packed with hexagonal basalt columns and magma pools." },
+    { id: "soul_sand_valley", dim: "nether", name: "Soul Sand Valley", x: 1240, y: 890, w: 145, h: 80, color: "#5c4d3c", size: "250 km × 190 km", type: "Haunted Dunes & Fossils", desc: "Vast southeastern desert of blue-flame soul sand dunes and giant fossil ribcages." },
+    { id: "nether_fortress", dim: "nether", name: "Nether Fortress", x: 840, y: 860, w: 130, h: 70, color: "#591c21", size: "110 km × 80 km", type: "Blaze-Brick Citadel", desc: "Colossal black-and-red brick citadel spanning the central magma chasm on viaducts." },
+
+    // THE END (1:4 Scale)
+    { id: "end_wilds", dim: "end", name: "End Wilds", x: 640, y: 820, w: 155, h: 85, color: "#d8c99b", size: "320 km × 240 km", type: "Chorus Archipelago", desc: "Floating end-stone islands covered in towering chorus forests and void chasms." },
+    { id: "end_ship_docks", dim: "end", name: "End Ship & Docks", x: 460, y: 630, w: 115, h: 55, color: "#9d4edd", size: "65 km × 45 km", type: "Void Fleet Anchorage", desc: "Suspended purpur drydocks mooring Ender Ships above the abyss." },
+    { id: "void_causeway", dim: "end", name: "Void Causeway", x: 880, y: 560, w: 125, h: 55, color: "#7b2cbf", size: "180 km × 50 km", type: "Floating Purpur Bridge", desc: "Ancient shattered stone bridge linking the outer wilds to the Broken Citadel." },
+    { id: "broken_citadel", dim: "end", name: "Broken Citadel", x: 1160, y: 310, w: 150, h: 85, color: "#5a189a", size: "140 km × 110 km", type: "Heart of Ender Fortress", desc: "Colossal fractured obsidian and purpur stronghold floating in the northern void." },
+    { id: "obsidian_spires", dim: "end", name: "Obsidian Spires", x: 1380, y: 240, w: 110, h: 55, color: "#3c096c", size: "80 km × 60 km", type: "Crystal Pillar Ring", desc: "Towering obsidian monoliths crowned with healing Ender Crystals." }
+  ];
+
+  // 3. State Management
+  let currentDim = "overworld";
+  let routeMode = true;
+  let dropPinMode = false;
+  let customPins = [
+    { id: "pin_start_1", dim: "overworld", category: "current", name: "Current Location (Camp)", x: 440, y: 615 },
+    { id: "pin_end_1", dim: "overworld", category: "end_portal", name: "The Stronghold (End Portal)", x: 1090, y: 420 }
+  ];
+  let routeStops = []; // Array of { nodeId, name, dim, x, y, speedId }
+
+  const pinStyles = {
+    current: { color: "#00f5d4", icon: "📍", label: "Current Location" },
+    nether_portal: { color: "#b5179e", icon: "🟣", label: "Built Nether Portal" },
+    end_portal: { color: "#38b000", icon: "🟢", label: "End Portal Location" },
+    side: { color: "#ffb703", icon: "⭐", label: "Side Location" }
+  };
+
+  // 4. DOM Elements
+  const gridLayer = document.getElementById("grid-layer");
+  const terrainLayer = document.getElementById("terrain-layer");
+  const roadsLayer = document.getElementById("roads-layer");
+  const secretsLayer = document.getElementById("secrets-layer");
+  const regionsLayer = document.getElementById("regions-layer");
+  const routeLinesLayer = document.getElementById("route-lines-layer");
+  const pinsLayer = document.getElementById("pins-layer");
+  const bgRect = document.getElementById("bg-rect");
+
+  // Build Grid (40px = 50km in Overworld)
+  for (let x = -600; x <= 2400; x += 40) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", x); l.setAttribute("y1", -600); l.setAttribute("x2", x); l.setAttribute("y2", 1800);
+    l.setAttribute("stroke", "#ffffff"); l.setAttribute("stroke-width", x % 200 === 0 ? "2" : "0.8");
+    gridLayer.appendChild(l);
+  }
+  for (let y = -600; y <= 1800; y += 40) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", -600); l.setAttribute("y1", y); l.setAttribute("x2", 2400); l.setAttribute("y2", y);
+    l.setAttribute("stroke", "#ffffff"); l.setAttribute("stroke-width", y % 200 === 0 ? "2" : "0.8");
+    gridLayer.appendChild(l);
+  }
+
+  // 5. Render Dimension Map
+  function renderDimension() {
+    const cfg = dimensionConfig[currentDim];
+    bgRect.setAttribute("fill", cfg.bg);
+    document.getElementById("dim-badge").textContent = cfg.name.toUpperCase();
+
+    terrainLayer.innerHTML = "";
+    roadsLayer.innerHTML = "";
+    secretsLayer.innerHTML = "";
+    regionsLayer.innerHTML = "";
+
+    if (currentDim === "overworld") {
+      terrainLayer.innerHTML = `
+        <polygon points="400,620 440,400 600,360 800,320 1080,330 1360,380 1380,600 1200,700 980,760 740,800 580,800 500,680" fill="#cbb68c" stroke="#85714d" stroke-width="7" stroke-linejoin="round" />
+        <polygon points="680,390 790,310 990,310 1060,420 860,530 700,510" fill="#9c7a65" opacity="0.55" />
+        <polygon points="730,550 1060,490 1080,680 940,690 730,660" fill="#e3c58e" opacity="0.75" />
+        <polygon points="550,640 690,640 690,820 560,810" fill="#4f6d52" opacity="0.65" />
+        <polygon points="780,60 980,50 1040,185 860,210 750,130" fill="#a8b5bd" stroke="#6c7a82" stroke-width="5" />
+        <polygon points="1340,100 1620,90 1670,265 1440,285 1320,200" fill="#dce8ed" stroke="#8fa8b5" stroke-width="5" />
+        <polygon points="1300,740 1640,730 1680,965 1360,985 1260,860" fill="#4f772d" stroke="#31572c" stroke-width="5" />
+        <ellipse cx="260" cy="880" rx="175" ry="115" fill="#132a38" stroke="#3a86ff" stroke-width="4" stroke-dasharray="10,6" />
+      `;
+      roadsLayer.innerHTML = `
+        <path class="sea-route" d="M 460,630 L 260,880" />
+        <path class="sea-route" d="M 950,370 L 890,170" />
+        <path class="sea-route" d="M 1290,410 L 1480,240" />
+        <path class="sea-route" d="M 1200,700 L 1420,840" />
+        <path class="road" d="M 460,630 L 580,530 L 770,470 L 950,370 L 1210,500 L 1290,410" />
+        <path class="road" d="M 580,530 L 770,620 L 770,720 L 950,550 L 1210,500" />
+        <path class="road" d="M 580,530 L 630,730" />
+        <path class="road" d="M 830,120 L 950,115" />
+        <path class="road" d="M 1410,180 L 1560,185" />
+        <path class="road" d="M 1370,830 L 1550,860" />
+        <path class="road" d="M 190,850 L 330,870" />
+      `;
+      secretsLayer.innerHTML = `
+        <path class="secret-road" d="M 580,530 L 500,450 L 480,360" />
+        <path class="secret-road" d="M 630,730 L 630,650" />
+        <path class="secret-road" d="M 770,720 L 910,720" />
+        <path class="secret-road" d="M 950,550 L 990,630" />
+        <path class="secret-road" d="M 1210,500 L 1280,580" />
+        <path class="secret-road" d="M 830,120 L 890,170" />
+        <path class="secret-road" d="M 1410,180 L 1480,240" />
+        <path class="secret-road" d="M 1370,830 L 1450,925" />
+        <path class="secret-road" d="M 190,850 L 260,925" />
+      `;
+    } else if (currentDim === "nether") {
+      terrainLayer.innerHTML = `
+        <polygon points="340,220 650,210 680,820 350,810" fill="#4a1c1c" stroke="#802929" stroke-width="6" />
+        <polygon points="1050,190 1420,200 1440,990 1070,980" fill="#59221d" stroke="#94352c" stroke-width="6" />
+        <polygon points="720,760 980,760 990,950 710,950" fill="#3d1418" stroke="#75222a" stroke-width="5" />
+      `;
+      roadsLayer.innerHTML = `
+        <path class="road" style="stroke:#ff9f1c;" d="M 1220,310 L 480,340 L 840,860 L 1240,890" />
+        <path class="road" style="stroke:#ff9f1c;" d="M 1220,310 L 1220,630" />
+      `;
+      secretsLayer.innerHTML = `
+        <path class="secret-road" d="M 480,340 L 480,680" />
+        <path class="secret-road" d="M 1240,890 L 840,860" />
+      `;
+    } else if (currentDim === "end") {
+      terrainLayer.innerHTML = `
+        <ellipse cx="640" cy="820" rx="220" ry="130" fill="#3b2854" stroke="#7b2cbf" stroke-width="5" />
+        <ellipse cx="460" cy="630" rx="110" ry="65" fill="#2d1e42" stroke="#9d4edd" stroke-width="4" />
+        <polygon points="760,620 980,480 1020,540 800,680" fill="#483266" stroke="#7b2cbf" stroke-width="4" />
+        <polygon points="1020,200 1480,170 1500,420 1040,430" fill="#331d4d" stroke="#9d4edd" stroke-width="6" />
+      `;
+      roadsLayer.innerHTML = `
+        <path class="road" style="stroke:#c77dff;" d="M 640,820 L 880,560 L 1160,310 L 1380,240" />
+        <path class="sea-route" style="stroke:#e0aaff;" d="M 640,820 L 460,630 L 1160,310" />
+      `;
+    }
+
+    // Render Locations for current dimension
+    locations.filter(l => l.dim === currentDim).forEach(loc => {
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", "region");
+
+      const r = document.createElementNS(SVG_NS, "rect");
+      r.setAttribute("x", loc.x - loc.w / 2);
+      r.setAttribute("y", loc.y - loc.h / 2);
+      r.setAttribute("width", loc.w);
+      r.setAttribute("height", loc.h);
+      r.setAttribute("rx", 8);
+      r.setAttribute("fill", loc.color);
+      r.setAttribute("stroke", "#14110e");
+      r.setAttribute("stroke-width", "2.5");
+
+      const t = document.createElementNS(SVG_NS, "text");
+      t.setAttribute("x", loc.x);
+      t.setAttribute("y", loc.y - 2);
+      t.setAttribute("class", "label");
+      t.textContent = loc.name;
+
+      const s = document.createElementNS(SVG_NS, "text");
+      s.setAttribute("x", loc.x);
+      s.setAttribute("y", loc.y + 13);
+      s.setAttribute("class", "sub-label");
+      s.textContent = loc.size;
+
+      g.appendChild(r);
+      g.appendChild(t);
+      g.appendChild(s);
+
+      g.addEventListener("click", (e) => {
+        if (dropPinMode) return; // Let wrapper place pin if in Drop Marker mode
+        e.stopPropagation();
+        inspectNode(loc.name, loc.desc, loc.size, loc.type);
+        if (routeMode) {
+          addStopToRoute({
+            nodeId: loc.id,
+            name: loc.name,
+            dim: loc.dim,
+            x: loc.x,
+            y: loc.y,
+            speedId: defaultSpeedSelect.value
+          });
+        }
+      });
+
+      regionsLayer.appendChild(g);
+    });
+
+    renderCustomPins();
+    renderRouteLines();
+  }
+
+  function inspectNode(title, desc, size, type) {
+    document.getElementById("loc-title").textContent = title;
+    document.getElementById("loc-desc").textContent = desc;
+    document.getElementById("loc-size").textContent = size;
+    document.getElementById("loc-type").textContent = type;
+  }
+
+  // 6. Custom Markers (Drop & Render)
+  function renderCustomPins() {
+    pinsLayer.innerHTML = "";
+    const pinListEl = document.getElementById("pin-list");
+    pinListEl.innerHTML = "";
+
+    // Sidebar list shows all markers across all dimensions
+    customPins.forEach((pin, idx) => {
+      const style = pinStyles[pin.category];
+      const item = document.createElement("div");
+      item.className = "pin-item";
+      item.style.borderLeftColor = style.color;
+      item.innerHTML = `
+        <span><strong>${style.icon} ${pin.name}</strong> <small style="color:#9c8e7b;">(${dimensionConfig[pin.dim].name})</small></span>
+        <div style="display:flex; gap:4px;">
+          <button class="mini-btn" onclick="addPinToRoute(${idx})">+ Route</button>
+          <button class="danger mini-btn" onclick="deletePin(${idx})">✕</button>
+        </div>
+      `;
+      pinListEl.appendChild(item);
+    });
+
+    // Map SVG renders markers in current dimension
+    customPins.filter(p => p.dim === currentDim).forEach(pin => {
+      const style = pinStyles[pin.category];
+      const g = document.createElementNS(SVG_NS, "g");
+      g.setAttribute("class", "custom-pin");
+
+      const circle = document.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("cx", pin.x);
+      circle.setAttribute("cy", pin.y);
+      circle.setAttribute("r", 11);
+      circle.setAttribute("fill", style.color);
+      circle.setAttribute("stroke", "#121518");
+      circle.setAttribute("stroke-width", "3");
+
+      const innerDot = document.createElementNS(SVG_NS, "circle");
+      innerDot.setAttribute("cx", pin.x);
+      innerDot.setAttribute("cy", pin.y);
+      innerDot.setAttribute("r", 3.5);
+      innerDot.setAttribute("fill", "#121518");
+
+      const label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("x", pin.x);
+      label.setAttribute("y", pin.y - 16);
+      label.setAttribute("class", "pin-label");
+      label.textContent = style.icon + " " + pin.name;
+
+      g.appendChild(circle);
+      g.appendChild(innerDot);
+      g.appendChild(label);
+
+      g.addEventListener("click", (e) => {
+        if (dropPinMode) return;
+        e.stopPropagation();
+        inspectNode(pin.name, "Custom player-placed marker (" + style.label + ").", "Waypoint", style.label);
+        if (routeMode) {
+          addStopToRoute({
+            nodeId: pin.id,
+            name: pin.name,
+            dim: pin.dim,
+            x: pin.x,
+            y: pin.y,
+            speedId: defaultSpeedSelect.value
+          });
+        }
+      });
+
+      pinsLayer.appendChild(g);
+    });
+  }
+
+  window.addPinToRoute = function(idx) {
+    const pin = customPins[idx];
+    addStopToRoute({
+      nodeId: pin.id,
+      name: pin.name,
+      dim: pin.dim,
+      x: pin.x,
+      y: pin.y,
+      speedId: defaultSpeedSelect.value
+    });
+  };
+
+  window.deletePin = function(idx) {
+    customPins.splice(idx, 1);
+    renderCustomPins();
+  };
+
+  // Convert screen click into SVG camera coordinates
+  function getSvgCoords(clientX, clientY) {
+    const svg = document.getElementById("atlas");
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = document.getElementById("camera").getScreenCTM();
+    return pt.matrixTransform(ctm.inverse());
+  }
+
+  // 7. Multi-Stop Route & Portal Math (1:8 Nether, 1:4 End)
+  function addStopToRoute(stop) {
+    routeStops.push(stop);
+    renderRouteUI();
+    renderRouteLines();
+  }
+
+  function renderRouteLines() {
+    routeLinesLayer.innerHTML = "";
+    for (let i = 1; i < routeStops.length; i++) {
+      const prev = routeStops[i - 1];
+      const curr = routeStops[i];
+      if (prev.dim === currentDim && curr.dim === currentDim) {
+        const line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("x1", prev.x);
+        line.setAttribute("y1", prev.y);
+        line.setAttribute("x2", curr.x);
+        line.setAttribute("y2", curr.y);
+        line.setAttribute("stroke", "#ffb703");
+        line.setAttribute("stroke-width", "4.5");
+        line.setAttribute("stroke-dasharray", "8,5");
+        line.setAttribute("pointer-events", "none");
+        routeLinesLayer.appendChild(line);
+      }
+    }
+  }
+
+  function formatDuration(hours) {
+    if (hours < 1) {
+      const mins = Math.round(hours * 60);
+      return mins + " mins";
+    }
+    const days = Math.floor(hours / 24);
+    const remHours = Math.floor(hours % 24);
+    const mins = Math.round((hours - Math.floor(hours)) * 60);
+    if (days > 0) {
+      return days + "d " + remHours + "h " + mins + "m";
+    }
+    return remHours + "h " + mins + "m";
+  }
+
+  function renderRouteUI() {
+    const listEl = document.getElementById("route-list");
+    listEl.innerHTML = "";
+
+    if (routeStops.length === 0) {
+      listEl.innerHTML = `<div style="font-size: 12px; color: #8c7d6b; text-align: center; padding: 16px;">Click any province or custom marker on the map to start your journey.</div>`;
+      document.getElementById("route-totals").innerHTML = `
+        <strong>Total Stops:</strong> 0<br/>
+        <strong>Total Distance Traveled:</strong> 0 km (0 mi)<br/>
+        <strong>Overworld Equivalent Covered:</strong> 0 km<br/>
+        <strong>Total Travel Time:</strong> 0 mins
+      `;
+      return;
+    }
+
+    let totalActualKm = 0;
+    let totalOwEqKm = 0;
+    let totalHours = 0;
+
+    routeStops.forEach((stop, idx) => {
+      if (idx > 0) {
+        const prev = routeStops[idx - 1];
+        const legDiv = document.createElement("div");
+
+        if (prev.dim !== stop.dim) {
+          // Cross-dimensional portal jump
+          legDiv.className = "leg-info portal";
+          legDiv.innerHTML = `🌀 <strong>Portal Jump:</strong> ${dimensionConfig[prev.dim].name} ➔ ${dimensionConfig[stop.dim].name} <em>(Instant Transit)</em>`;
+          listEl.appendChild(legDiv);
+        } else {
+          // Same-dimension travel leg
+          const cfg = dimensionConfig[stop.dim];
+          const pxDist = Math.hypot(stop.x - prev.x, stop.y - prev.y);
+          const actualKm = pxDist / cfg.pxPerKm;
+          const actualMiles = actualKm * 0.621371;
+          const owEqKm = actualKm * cfg.owMultiplier;
+
+          const mode = travelModes.find(m => m.id === stop.speedId) || travelModes[0];
+          const hours = actualMiles / mode.mph;
+
+          totalActualKm += actualKm;
+          totalOwEqKm += owEqKm;
+          totalHours += hours;
+
+          legDiv.className = "leg-info";
+          let ratioNote = "";
+          if (stop.dim === "nether") ratioNote = ` | <strong>OW Equiv (1:8): ${Math.round(owEqKm).toLocaleString()} km</strong>`;
+          if (stop.dim === "end") ratioNote = ` | <strong>OW Equiv (1:4): ${Math.round(owEqKm).toLocaleString()} km</strong>`;
+
+          legDiv.innerHTML = `
+            <div>📏 <strong>${Math.round(actualKm).toLocaleString()} km</strong> (${Math.round(actualMiles).toLocaleString()} mi)${ratioNote}</div>
+            <div>⏱️ <strong>${formatDuration(hours)}</strong> via ${mode.name.split(" (")[0]}</div>
+            <select style="width:100%; margin-top:4px; padding:3px; font-size:11px;" onchange="changeLegSpeed(${idx}, this.value)">
+              ${travelModes.map(m => `<option value="${m.id}" ${m.id === stop.speedId ? "selected" : ""}>${m.name}</option>`).join("")}
+            </select>
+          `;
+          listEl.appendChild(legDiv);
+        }
+      }
+
+      const stepEl = document.createElement("div");
+      stepEl.className = "route-step";
+      stepEl.innerHTML = `
+        <div class="route-step-header">
+          <span>#${idx + 1} ${stop.name} <small style="color:#e09f3e;">[${dimensionConfig[stop.dim].name}]</small></span>
+          <button class="danger mini-btn" onclick="removeStop(${idx})">✕</button>
+        </div>
+      `;
+      listEl.appendChild(stepEl);
+    });
+
+    const totalMiles = totalActualKm * 0.621371;
+    document.getElementById("route-totals").innerHTML = `
+      <strong>Total Stops:</strong> ${routeStops.length}<br/>
+      <strong>Total Distance Traveled:</strong> ${Math.round(totalActualKm).toLocaleString()} km (${Math.round(totalMiles).toLocaleString()} mi)<br/>
+      <strong>Overworld Equivalent Covered:</strong> ${Math.round(totalOwEqKm).toLocaleString()} km<br/>
+      <strong>Total Travel Time:</strong> ${formatDuration(totalHours)}
+    `;
+  }
+
+  window.changeLegSpeed = function(idx, newSpeedId) {
+    routeStops[idx].speedId = newSpeedId;
+    renderRouteUI();
+  };
+
+  window.removeStop = function(idx) {
+    routeStops.splice(idx, 1);
+    renderRouteUI();
+    renderRouteLines();
+  };
+
+  // 8. Camera Zoom, Pan & Click-to-Drop-Marker
+  const camera = document.getElementById("camera");
+  const wrapper = document.getElementById("map-wrapper");
+  let scale = 1, panX = 0, panY = 0, isDragging = false, dragMoved = false, startX = 0, startY = 0;
+
+  function updateCamera() {
+    camera.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+  }
+
+  wrapper.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    scale = Math.min(Math.max(0.5, scale * (e.deltaY < 0 ? 1.15 : 0.87)), 5);
+    updateCamera();
+  });
+
+  wrapper.addEventListener("mousedown", (e) => {
+    if (e.target.closest("#top-bar")) return;
+    isDragging = true;
+    dragMoved = false;
+    startX = e.clientX - panX;
+    startY = e.clientY - panY;
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!isDragging) return;
+    if (Math.abs(e.clientX - startX - panX) > 3 || Math.abs(e.clientY - startY - panY) > 3) {
+      dragMoved = true;
+    }
+    panX = e.clientX - startX;
+    panY = e.clientY - startY;
+    updateCamera();
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (isDragging && !dragMoved && dropPinMode && !e.target.closest("#top-bar")) {
+      const pt = getSvgCoords(e.clientX, e.clientY);
+      const cat = document.getElementById("pin-category").value;
+      const rawName = document.getElementById("pin-name-input").value.trim();
+      const defaultNames = {
+        current: "Current Location",
+        nether_portal: "Built Nether Portal",
+        end_portal: "End Portal Location",
+        side: "Side Location"
+      };
+      const name = rawName || defaultNames[cat];
+
+      customPins.push({
+        id: "pin_" + Date.now(),
+        dim: currentDim,
+        category: cat,
+        name: name,
+        x: Math.round(pt.x),
+        y: Math.round(pt.y)
+      });
+
+      document.getElementById("pin-name-input").value = "";
+      renderCustomPins();
+    }
+    isDragging = false;
+  });
+
+  // 9. Button Controls
+  document.querySelectorAll(".dim-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".dim-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentDim = btn.dataset.dim;
+      renderDimension();
+    });
+  });
+
+  document.getElementById("btn-route").addEventListener("click", function() {
+    routeMode = !routeMode;
+    this.classList.toggle("active", routeMode);
+    this.textContent = routeMode ? "Route Mode: ON" : "Route Mode: OFF";
+  });
+
+  function toggleDropPin() {
+    dropPinMode = !dropPinMode;
+    const topBtn = document.getElementById("btn-place-pin");
+    const sideBtn = document.getElementById("btn-toggle-pin-sidebar");
+    topBtn.classList.toggle("active", dropPinMode);
+    sideBtn.classList.toggle("active", dropPinMode);
+    topBtn.textContent = dropPinMode ? "Drop Marker: ON (Click Map)" : "Drop Marker: OFF";
+    sideBtn.textContent = dropPinMode ? "Placing... (Click Map)" : "+ Place on Map";
+    wrapper.classList.toggle("pin-mode", dropPinMode);
+  }
+
+  document.getElementById("btn-place-pin").addEventListener("click", toggleDropPin);
+  document.getElementById("btn-toggle-pin-sidebar").addEventListener("click", toggleDropPin);
+
+  document.getElementById("btn-grid").addEventListener("click", function() {
+    this.classList.toggle("active");
+    gridLayer.style.display = this.classList.contains("active") ? "block" : "none";
+  });
+
+  document.getElementById("btn-secrets").addEventListener("click", function() {
+    this.classList.toggle("active");
+    secretsLayer.style.display = this.classList.contains("active") ? "block" : "none";
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    scale = 1; panX = 0; panY = 0;
+    updateCamera();
+  });
+
+  document.getElementById("btn-undo-stop").addEventListener("click", () => {
+    routeStops.pop();
+    renderRouteUI();
+    renderRouteLines();
+  });
+
+  document.getElementById("btn-clear-route").addEventListener("click", () => {
+    routeStops = [];
+    renderRouteUI();
+    renderRouteLines();
+  });
+
+  // Initial Boot
+  renderDimension();
+</script>
+</body>
+</html>
