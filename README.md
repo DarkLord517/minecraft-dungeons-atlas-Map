@@ -1,4 +1,4 @@
-# Minecraft Dungeons — Worldbuilder Atlas (V8.0)
+# Minecraft Dungeons — Worldbuilder Atlas (V8.1-V8.1.1)
 
 An interactive, 100% offline **Multi-Dimension World Atlas & Route Planner** that reimagines *Minecraft Dungeons* at full, playable **actual Minecraft scale**—built from scratch starting as Notepad ASCII art and evolved across 8 versions into a single **43 KB** HTML file.
 
@@ -96,7 +96,8 @@ Instead of treating *Minecraft Dungeons* missions like tiny isolated levels, thi
 ### Phase 4: Unified Overworld & Multi-Stop Portal Routing (V6 – V8.0)
 * **V6 (`minecraft_dungeons_atlas_v6.html` — *Unreleased Prototype*):** Merged the Mainland and all four Island Realms into a single unified Overworld (2,200 km × 1,400 km) and replaced the two-point ruler with an unlimited Multi-Stop Route Planner capable of revisiting locations and switching transport modes on every leg.
 * **V7 (`minecraft_dungeons_atlas_v7.html` — *Unreleased Prototype*):** Added cross-dimensional portal routing with true fast-travel math—applying a 1:8 Nether ratio and a 1:4 End ratio so every multi-dimensional itinerary tracks local mileage, exact transit time, and Overworld Equivalent distance saved.
-* **V8.0 (`minecraft_dungeons_atlas_v8.html` — *Official Public Release*):** Added **Drop Marker** mode allowing players to place custom pins (**Current Location**, **Built Nether Portals**, **End Portals**, and **Side Locations/Waypoints**) anywhere across all dimensions and chain them directly into the Multi-Stop Route Planner.
+* **V8.1 (`minecraft_dungeons_atlas_v8.html` — *Official Public Release*):** Added **Drop Marker** mode allowing players to place custom pins (**Current Location**, **Built Nether Portals**, **End Portals**, and **Side Locations/Waypoints**) anywhere across all dimensions and chain them directly into the Multi-Stop Route Planner.
+* **V8.1.1 Added unlimited marks you can use version 8.1 if you dont like the new feature**
 
 ---
 
